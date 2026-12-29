@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Геометри Дэш</title>
+<style>
+:root{
+  --bg:#0b0e17; --panel:rgba(255,255,255,.05); --line:rgba(255,255,255,.09);
+  --text:#e8ecf4; --dim:#8b93a7;
+  --cyan:#22d3ee; --amber:#fbbf24; --pink:#f43f5e; --mint:#34d399;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:radial-gradient(1200px 700px at 50% -10%, #141a2e 0%, var(--bg) 60%);
+  font-family:"PT Sans",Arial,sans-serif; color:var(--text);
+  min-height:100vh; display:flex; align-items:center; justify-content:center; padding:18px;
+}
+.screen{display:none; width:100%; max-width:940px}
+.screen.active{display:block}
+
+/* ---------- МЕНЮ ---------- */
+.brand{ text-align:center; margin:6px 0 26px }
+.brand h1{
+  font-size:clamp(34px,6vw,56px); letter-spacing:.04em; text-transform:uppercase;
+  color:var(--cyan); text-shadow:0 0 18px rgba(34,211,238,.45), 0 0 60px rgba(34,211,238,.2);
+}
+.brand p{ color:var(--dim); margin-top:6px; font-size:16px }
+.cards{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px }
+@media (max-width:640px){ .cards{grid-template-columns:1fr} }
+.card{
+  background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  padding:20px 18px; text-align:left; color:var(--text); cursor:pointer;
+  transition:transform .18s ease, border-color .18s ease, background .18s ease;
+  font-family:inherit;
+}
+.card:hover,.card:focus-visible{ transform:translateY(-4px); border-color:var(--cyan); background:rgba(34,211,238,.07); outline:none }
+.card svg{ display:block; margin-bottom:12px }
+.card h3{ font-size:20px; margin-bottom:4px }
+.card .meta{ color:var(--dim); font-size:14px; line-height:1.5 }
+.card .best{ margin-top:10px; font-size:13px; color:var(--amber) }
+.hint{ margin-top:22px; text-align:center; color:var(--dim); font-size:14px; line-height:1.7 }
+.hint b{ color:var(--text) }
+
+/* ---------- ИГРА ---------- */
+.hud{ display:flex; align-items:center; gap:12px; margin-bottom:10px }
+.bar{ position:relative; flex:1; height:14px; background:rgba(255,255,255,.07); border-radius:99px; overflow:hidden }
+.bar i{ position:absolute; top:0; bottom:0; border-radius:99px }
+#bar-fill{ left:0; width:0%; background:linear-gradient(90deg,#0ea5b7,var(--cyan)); transition:width .12s linear }
+#bar-best{ left:0; width:0%; background:rgba(251,191,36,.55) }
+.pct{ min-width:52px; text-align:right; font-weight:bold; color:var(--cyan) }
+.att{ min-width:96px; color:var(--dim); font-size:14px }
+.icon-btn{
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  width:40px; height:34px; display:grid; place-items:center; cursor:pointer; color:var(--text);
+  transition:border-color .15s ease, background .15s ease;
+}
+.icon-btn:hover,.icon-btn:focus-visible{ border-color:var(--cyan); background:rgba(34,211,238,.08); outline:none }
+.stage{ position:relative; border-radius:16px; overflow:hidden; border:1px solid var(--line);
+  box-shadow:0 20px 60px rgba(0,0,0,.45) }
+canvas{ display:block; width:100%; height:auto; touch-action:none; background:#0b0e17 }
+
+/* ---------- ОВЕРЛЕИ ---------- */
+.overlay{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  background:rgba(8,10,18,.66); backdrop-filter:blur(6px); opacity:0; pointer-events:none;
+  transition:opacity .22s ease; z-index:5;
+}
+.overlay.show{ opacity:1; pointer-events:auto }
+.panel{
+  background:rgba(17,21,35,.92); border:1px solid var(--line); border-radius:18px;
+  padding:26px 30px; text-align:center; min-width:min(420px, 84%);
+}
+.panel h2{ font-size:26px; margin-bottom:6px }
+.panel .sub{ color:var(--dim); font-size:15px; margin-bottom:16px; line-height:1.6 }
+.panel .rows{ color:var(--text); font-size:15px; line-height:1.9; margin-bottom:18px }
+.panel .rows .amber{ color:var(--amber) }
+.btn{
+  display:inline-block; border:0; border-radius:12px; padding:12px 26px; margin:4px;
+  font-family:inherit; font-size:16px; font-weight:bold; cursor:pointer; color:#06222b;
+  background:linear-gradient(135deg,var(--cyan),#4ade80); transition:transform .15s ease, filter .15s ease;
+}
+.btn.ghost{ background:transparent; border:1px solid var(--line); color:var(--text) }
+.btn:hover{ transform:translateY(-2px); filter:brightness(1.08) }
+.btn:focus-visible{ outline:2px solid var(--cyan); outline-offset:2px }
+.hidden{ display:none }
+</style>
+</head>
+<body>
+
+<!-- МЕНЮ -->
+<div class="screen active" id="scr-menu">
+  <div class="brand">
+    <h1>Геометри Дэш</h1>
+    <p>Кубик бежит сам — прыгай через шипы и забеги на блоки. Один клик — и в путь</p>
+  </div>
+  <div class="cards">
+    <button class="card" id="card-easy">
+      <svg width="46" height="46" viewBox="0 0 46 46" fill="none">
+        <path d="M4 36h38" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+        <path d="M10 30c6-4 12-4 18-9s8-7 14-8" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+        <rect x="19" y="14" width="10" height="10" rx="2" fill="#22d3ee"/>
+      </svg>
+      <h3>Легко</h3>
+      <div class="meta">Спокойный темп, шипы по одному-два</div>
+      <div class="best" id="best-easy">Рекорд: 0%</div>
+    </button>
+    <button class="card" id="card-normal">
+      <svg width="46" height="46" viewBox="0 0 46 46" fill="none">
+        <path d="M4 36h38" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+        <path d="M6 36l6-12 6 12 6-12 6 12 6-12 6 12" stroke="#fbbf24" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="19" y="8" width="10" height="10" rx="2" fill="#22d3ee"/>
+      </svg>
+      <h3>Нормально</h3>
+      <div class="meta">Быстрее, выше блоки, чаще связки</div>
+      <div class="best" id="best-normal">Рекорд: 0%</div>
+    </button>
+    <button class="card" id="card-hard">
+      <svg width="46" height="46" viewBox="0 0 46 46" fill="none">
+        <path d="M4 38h38" stroke="#f43f5e" stroke-width="3" stroke-linecap="round"/>
+        <path d="M6 38l4-16 4 16M16 38l4-16 4 16M26 38l4-16 4 16" stroke="#f43f5e" stroke-width="2.5" stroke-linejoin="round"/>
+        <rect x="19" y="4" width="10" height="10" rx="2" fill="#22d3ee"/>
+      </svg>
+      <h3>Сложно</h3>
+      <div class="meta">Максимальная скорость и плотные шипы</div>
+      <div class="best" id="best-hard">Рекорд: 0%</div>
+    </button>
+  </div>
+  <div class="hint">
+    <b>Прыжок:</b> пробел, стрелка вверх или клик/тап по полю.<br>
+    Держи кнопку — кубик будет прыгать сразу после приземления. Пауза — Esc.
+  </div>
+</div>
+
+<!-- ИГРА -->
+<div class="screen" id="scr-game">
+  <div class="hud">
+    <span class="att" id="att">Попытка 1</span>
+    <div class="bar"><i id="bar-best"></i><i id="bar-fill"></i></div>
+    <span class="pct" id="pct">0%</span>
+    <button class="icon-btn" id="btn-pause" title="Пауза">
+      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2h3v12H4zM9 2h3v12H9z" fill="currentColor"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-menu" title="В меню">
+      <svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8l6-5 6 5v6h-4v-4H6v4H2z" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" width="960" height="540"></canvas>
+
+    <div class="overlay" id="ov-pause">
+      <div class="panel">
+        <h2>Пауза</h2>
+        <div class="sub">Кубик ждёт твоей команды</div>
+        <button class="btn" id="btn-resume">Продолжить</button>
+        <button class="btn ghost" id="btn-pmenu">В меню</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-dead">
+      <div class="panel">
+        <h2 style="color:var(--pink)">Бум!</h2>
+        <div class="sub">Кубик разлетелся в искры</div>
+        <div class="rows">
+          Пройдено: <span class="amber" id="dead-pct">0%</span><br>
+          Попытка: <span class="amber" id="dead-att">1</span><br>
+          Рекорд: <span class="amber" id="dead-best">0%</span>
+        </div>
+        <button class="btn" id="btn-retry">Ещё раз</button>
+        <button class="btn ghost" id="btn-dmenu">В меню</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="ov-win">
+      <div class="panel">
+        <h2 style="color:var(--mint)">Финиш!</h2>
+        <div class="sub">Уровень пройден до конца</div>
+        <div class="rows">
+          Попыток: <span class="amber" id="win-att">1</span><br>
+          Время: <span class="amber" id="win-time">0 с</span>
+        </div>
+        <button class="btn" id="btn-again">Сыграть ещё</button>
+        <button class="btn ghost" id="btn-wmenu">В меню</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+var CW=960, CH=540, GY=470, SIZE=34;
+var GRAV=2600, JUMP=-880;
+
+var LV={
+  easy:  {key:'easy',   speed:260, len:6000,  minGap:200, spikeMax:2, stack2:false},
+  normal:{key:'normal', speed:330, len:9000,  minGap:240, spikeMax:3, stack2:true},
+  hard:  {key:'hard',   speed:400, len:12000, minGap:280, spikeMax:3, stack2:true}
+};
+
+var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+var dpr=1;
+function fit(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=CW*dpr; cv.height=CH*dpr;
+}
+fit(); window.addEventListener('resize',fit);
+
+var S={ diff:LV.easy, obs:[], x:0, y:GY-SIZE, vy:0, rot:0,
+        running:false, paused:false, dead:false, won:false,
+        attempts:1, t0:0, held:false, best:0, shake:0,
+        trail:[], sparks:[], deadT:0 };
+
+function genLevel(d){
+  var obs=[], x=650, end=d.len-600, r, n, i, h;
+  while(x<end){
+    r=Math.random();
+    if(r<0.42){
+      n=1+Math.floor(Math.random()*d.spikeMax);
+      for(i=0;i<n;i++) obs.push({t:'s',x:x+i*40});
+      x+=n*40;
+    } else if(r<0.68){
+      h=(d.stack2 && Math.random()<0.3)?100:50;
+      obs.push({t:'b',x:x,h:h}); x+=40;
+    } else if(r<0.85 && d.stack2){
+      obs.push({t:'b',x:x,h:50}); x+=40;
+      n=1+Math.floor(Math.random()*2);
+      for(i=0;i<n;i++) obs.push({t:'s',x:x+40+i*40});
+      x+=40+n*40;
+    } else {
+      for(i=0;i<2;i++) obs.push({t:'s',x:x+i*40});
+      x+=100;
+      obs.push({t:'b',x:x,h:50}); x+=40;
+    }
+    x+=d.minGap+Math.random()*180;
+  }
+  obs.sort(function(a,b){return a.x-b.x});
+  return obs;
+}
+
+function bestKey(d){ return 'gdash_best_'+d.key; }
+function loadBest(d){ var v=parseInt(localStorage.getItem(bestKey(d))||'0',10); return isNaN(v)?0:v; }
+function saveBest(d,p){ if(p>loadBest(d)) localStorage.setItem(bestKey(d),String(p)); }
+
+function show(id){ document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active')});
+  document.getElementById(id).classList.add('active'); }
+
+function start(d){
+  S.diff=d; S.obs=genLevel(d); S.best=loadBest(d);
+  S.attempts=1; S.running=true; S.paused=false; S.dead=false; S.won=false;
+  resetRun(); show('scr-game'); updHud();
+  try{ document.getElementById('pct').textContent='0%'; }catch(e){}
+}
+function resetRun(){
+  S.x=0; S.y=GY-SIZE; S.vy=0; S.rot=0; S.onG=true; S.dead=false; S.won=false;
+  S.t0=performance.now(); S.trail=[]; S.sparks=[]; S.shake=0; S.deadT=0;
+  hideOv();
+}
+function hideOv(){ ['ov-pause','ov-dead','ov-win'].forEach(function(i){document.getElementById(i).classList.remove('show')}); }
+
+function updHud(){
+  var pct=Math.max(0,Math.min(100,Math.round(S.x/S.diff.len*100)));
+  document.getElementById('pct').textContent=pct+'%';
+  document.getElementById('bar-fill').style.width=pct+'%';
+  document.getElementById('bar-best').style.width=S.best+'%';
+  document.getElementById('att').textContent='Попытка '+S.attempts;
+}
+
+function die(){
+  if(S.dead||S.won) return;
+  S.dead=true; S.deadT=performance.now(); S.shake=14;
+  saveBest(S.diff,Math.max(0,Math.min(100,Math.round(S.x/S.diff.len*100))));
+  S.best=loadBest(S.diff);
+  for(var i=0;i<28;i++){
+    var a=Math.random()*Math.PI*2, sp=80+Math.random()*260;
+    S.sparks.push({x:S.x+SIZE/2, y:S.y+SIZE/2, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-120, life:0.8+Math.random()*0.4});
+  }
+  beep(140,0.18,'sawtooth',0.12);
+  setTimeout(function(){
+    document.getElementById('dead-pct').textContent=pctOf()+'%';
+    document.getElementById('dead-att').textContent=S.attempts;
+    document.getElementById('dead-best').textContent=S.best+'%';
+    document.getElementById('ov-dead').classList.add('show');
+  },750);
+}
+function pctOf(){ return Math.max(0,Math.min(100,Math.round(S.x/S.diff.len*100))); }
+function win(){
+  if(S.won) return;
+  S.won=true; S.running=false;
+  saveBest(S.diff,100); S.best=100;
+  var sec=Math.round((performance.now()-S.t0)/1000);
+  document.getElementById('win-att').textContent=S.attempts;
+  document.getElementById('win-time').textContent=sec+' с';
+  document.getElementById('ov-win').classList.add('show');
+  beep(660,0.12,'sine',0.12); setTimeout(function(){beep(880,0.2,'sine',0.12);},120);
+}
+function retry(){
+  S.attempts++; resetRun(); updHud(); S.running=true;
+}
+function jump(){
+  if(S.paused||S.dead||S.won||!S.onG) return;
+  S.vy=JUMP; beep(520,0.06,'square',0.05);
+}
+
+/* ---------- ФИЗИКА ---------- */
+function step(dt){
+  if(S.paused||S.dead||S.won) return;
+  var prevBottom=S.y+SIZE;
+  S.vy+=GRAV*dt; S.y+=S.vy*dt; S.x+=S.diff.speed*dt;
+
+  if(S.y+SIZE>=GY){ S.y=GY-SIZE; S.vy=0; S.onG=true; }
+  else S.onG=false;
+
+  var i,b,top,xl=S.x,xr=S.x+SIZE;
+  for(i=0;i<S.obs.length;i++){
+    b=S.obs[i];
+    if(b.x> S.x+CW) break;
+    if(b.t==='b'){
+      var bw=40;
+      if(xr>b.x+2 && xl<b.x+bw-2){
+        top=GY-b.h;
+        if(S.vy>=0 && prevBottom<=top+7 && S.y+SIZE>=top){ S.y=top-SIZE; S.vy=0; S.onG=true; }
+        else if(S.y+SIZE>top+7){ die(); return; }
+      }
+    } else {
+      var hx=b.x+15, hw=10;
+      if(xr>hx && xl<hx+hw && S.y+SIZE>GY-20){ die(); return; }
+    }
+  }
+  if(S.held && S.onG) jump();
+  if(S.x>=S.diff.len){ win(); return; }
+
+  if(!S.onG) S.rot+=dt*5.4;
+  else S.rot=Math.round(S.rot/(Math.PI/2))*(Math.PI/2);
+
+  S.trail.push({x:S.x+4,y:S.y+SIZE-6,life:0.5,size:6+Math.random()*5});
+  if(S.trail.length>60) S.trail.shift();
+  S.shake=Math.max(0,S.shake-dt*30);
+
+  updHud();
+  if(pctOf()===100 && !S.won) win();
+}
+
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,CW,CH);
+  var sx=0, sy=0;
+  if(S.shake>0){ sx=(Math.random()-0.5)*S.shake; sy=(Math.random()-0.5)*S.shake; }
+  ctx.save(); ctx.translate(sx,sy);
+
+  var camX=S.x-180;
+  var grad=ctx.createLinearGradient(0,0,0,CH);
+  grad.addColorStop(0,'#101632'); grad.addColorStop(1,'#0b0e17');
+  ctx.fillStyle=grad; ctx.fillRect(0,0,CW,CH);
+
+  ctx.strokeStyle='rgba(255,255,255,.045)'; ctx.lineWidth=1;
+  var gx=-((camX%60)+60)%60;
+  for(var g=gx; g<CW; g+=60){ ctx.beginPath(); ctx.moveTo(g,0); ctx.lineTo(g,GY); ctx.stroke(); }
+  for(var gy2=GY-120; gy2<GY; gy2+=60){ ctx.beginPath(); ctx.moveTo(0,gy2); ctx.lineTo(CW,gy2); ctx.stroke(); }
+
+  ctx.fillStyle='#111726'; ctx.fillRect(0,GY,CW,CH-GY);
+  ctx.strokeStyle='rgba(34,211,238,.5)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(0,GY); ctx.lineTo(CW,GY); ctx.stroke();
+
+  var i,o,px;
+  for(i=0;i<S.obs.length;i++){
+    o=S.obs[i]; px=o.x-camX;
+    if(px<-80||px>CW+80) continue;
+    if(o.t==='s'){
+      ctx.fillStyle='#f43f5e'; ctx.shadowColor='rgba(244,63,94,.7)'; ctx.shadowBlur=10;
+      ctx.beginPath(); ctx.moveTo(px,GY); ctx.lineTo(px+20,GY-42); ctx.lineTo(px+40,GY); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur=0;
+    } else {
+      ctx.fillStyle='#252d45'; ctx.strokeStyle='rgba(148,163,220,.5)'; ctx.lineWidth=2;
+      var bt=GY-o.h;
+      ctx.beginPath(); ctx.rect(px,bt,40,o.h); ctx.fill(); ctx.stroke();
+      ctx.fillStyle='rgba(148,163,220,.25)';
+      ctx.fillRect(px,bt,40,5);
+    }
+  }
+
+  var fx=S.diff.len-camX;
+  if(fx<CW+40){
+    for(var yy=0; yy<GY; yy+=20){
+      for(var k=0;k<2;k++){
+        var on=((yy/20)+k)%2===0;
+        ctx.fillStyle=on?'#e8ecf4':'#3b4568';
+        ctx.fillRect(fx+k*10,yy,10,20);
+      }
+    }
+  }
+
+  for(i=0;i<S.trail.length;i++){
+    var tr=S.trail[i], tx=tr.x-camX;
+    if(tx<-20||tx>CW+20) continue;
+    ctx.globalAlpha=Math.max(0,tr.life);
+    ctx.fillStyle='rgba(34,211,238,.8)';
+    ctx.fillRect(tx,tr.y,tr.size,tr.size);
+  }
+  ctx.globalAlpha=1;
+
+  for(i=0;i<S.sparks.length;i++){
+    var sp=S.sparks[i];
+    ctx.globalAlpha=Math.max(0,sp.life);
+    ctx.fillStyle=i%3===0?'#fbbf24':'#22d3ee';
+    ctx.fillRect(sp.x-camX,sp.y,5,5);
+  }
+  ctx.globalAlpha=1;
+
+  if(!S.dead){
+    ctx.save();
+    ctx.translate(S.x-camX+SIZE/2, S.y+SIZE/2);
+    ctx.rotate(S.rot);
+    ctx.shadowColor='rgba(34,211,238,.8)'; ctx.shadowBlur=16;
+    ctx.fillStyle='#22d3ee';
+    roundRect(ctx,-SIZE/2,-SIZE/2,SIZE,SIZE,6); ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.fillStyle='#0b2b33';
+    roundRect(ctx,-10,-9,7,9,2); ctx.fill();
+    roundRect(ctx,3,-9,7,9,2); ctx.fill();
+    ctx.fillRect(-7,6,14,3);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+
+var last=performance.now();
+function loop(now){
+  var dt=Math.min(0.033,(now-last)/1000); last=now;
+  if(S.running&&!S.paused) step(dt);
+  for(var i=S.trail.length-1;i>=0;i--){ S.trail[i].life-=dt*1.6; if(S.trail[i].life<=0) S.trail.splice(i,1); }
+  for(var j=S.sparks.length-1;j>=0;j--){
+    var p=S.sparks[j]; p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=900*dt;
+    if(p.life<=0) S.sparks.splice(j,1);
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---------- ЗВУК ---------- */
+function beep(freq,dur,type,vol){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    if(!beep.ctx) beep.ctx=new AC();
+    var c=beep.ctx, o=c.createOscillator(), g=c.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.value=vol; g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+dur);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+dur);
+  }catch(e){}
+}
+
+/* ---------- ВВОД ---------- */
+document.addEventListener('keydown',function(e){
+  var gameOn=document.getElementById('scr-game').classList.contains('active');
+  if(!gameOn) return;
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){
+    e.preventDefault();
+    if(S.paused){ togglePause(); return; }
+    if(S.dead){ retry(); return; }
+    S.held=true; jump();
+  }
+  if(e.code==='Escape'){ if(S.running||S.paused) togglePause(); }
+});
+document.addEventListener('keyup',function(e){
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW') S.held=false;
+});
+var stage=document.getElementById('stage');
+stage.addEventListener('pointerdown',function(e){
+  if(e.target.closest('.overlay')) return;
+  if(S.dead){ retry(); return; }
+  S.held=true; jump();
+});
+window.addEventListener('pointerup',function(){ S.held=false; });
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden&&S.running&&!S.paused&&!S.dead&&!S.won) togglePause();
+});
+
+function togglePause(){
+  if(S.dead||S.won) return;
+  S.paused=!S.paused;
+  document.getElementById('ov-pause').classList.toggle('show',S.paused);
+}
+
+/* ---------- КНОПКИ ---------- */
+function bind(id,fn){ document.getElementById(id).addEventListener('click',fn); }
+bind('card-easy',function(){ start(LV.easy); });
+bind('card-normal',function(){ start(LV.normal); });
+bind('card-hard',function(){ start(LV.hard); });
+bind('btn-pause',togglePause);
+bind('btn-resume',togglePause);
+bind('btn-retry',retry);
+bind('btn-again',function(){ S.attempts=1; resetRun(); updHud(); S.running=true; });
+bind('btn-menu',backToMenu); bind('btn-pmenu',backToMenu);
+bind('btn-dmenu',backToMenu); bind('btn-wmenu',backToMenu);
+function backToMenu(){
+  S.running=false; S.paused=false; S.dead=false; S.won=false; hideOv();
+  refreshBests(); show('scr-menu');
+}
+function refreshBests(){
+  ['easy','normal','hard'].forEach(function(k){
+    document.getElementById('best-'+k).textContent='Рекорд: '+loadBest(LV[k])+'%';
+  });
+}
+refreshBests();
+
+window.__gd={S:S, step:step, jump:jump, start:start, LV:LV, genLevel:genLevel};
+})();
+</script>
+</body>
+</html>
